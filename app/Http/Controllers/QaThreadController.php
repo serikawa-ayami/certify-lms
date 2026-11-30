@@ -14,8 +14,10 @@ use App\Models\QaThread;
 use App\Models\User;
 use App\UseCases\QaThread\DestroyAction;
 use App\UseCases\QaThread\IndexAction;
+use App\UseCases\QaThread\ResolveAction;
 use App\UseCases\QaThread\ShowAction;
 use App\UseCases\QaThread\StoreAction;
+use App\UseCases\QaThread\UnresolveAction;
 use App\UseCases\QaThread\UpdateAction;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -114,6 +116,34 @@ class QaThreadController extends Controller
         return redirect()
             ->route($indexRoute)
             ->with('success', '質問を削除しました。');
+    }
+
+    /**
+     * スレッドを「解決済」にする。入力項目がないため FormRequest は使わず、ここで投稿者本人かを確認する。
+     */
+    public function resolve(QaThread $thread, ResolveAction $action): RedirectResponse
+    {
+        $this->authorize('resolve', $thread);
+
+        $action($thread);
+
+        return redirect()
+            ->route('qa-board.show', $thread)
+            ->with('success', '解決済にしました。');
+    }
+
+    /**
+     * スレッドを「未解決」に戻す。入力項目がないため FormRequest は使わず、ここで投稿者本人かを確認する。
+     */
+    public function unresolve(QaThread $thread, UnresolveAction $action): RedirectResponse
+    {
+        $this->authorize('unresolve', $thread);
+
+        $action($thread);
+
+        return redirect()
+            ->route('qa-board.show', $thread)
+            ->with('success', '未解決に戻しました。');
     }
 
     /**
