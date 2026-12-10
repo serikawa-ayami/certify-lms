@@ -60,18 +60,6 @@ class UpdateTest extends TestCase
         $this->assertSame(25, $pack->sort_order);
     }
 
-    public function test_published_and_archived_packs_can_also_be_updated(): void
-    {
-        $admin = User::factory()->admin()->create();
-
-        foreach ([MeetingPack::factory()->published()->create(), MeetingPack::factory()->archived()->create()] as $pack) {
-            $this->actingAs($admin)->patch(route('admin.meeting-packs.update', $pack), $this->validInput(['price' => 12000]));
-
-            // 価格改定のため、公開中・アーカイブでも編集できる
-            $this->assertSame(12000, $pack->refresh()->price);
-        }
-    }
-
     public function test_status_in_input_is_ignored(): void
     {
         $admin = User::factory()->admin()->create();
@@ -81,6 +69,108 @@ class UpdateTest extends TestCase
         $this->actingAs($admin)->patch(route('admin.meeting-packs.update', $pack), $this->validInput(['status' => 'published']));
 
         $this->assertSame(MeetingPackStatus::Draft, $pack->refresh()->status);
+    }
+
+    public function test_archived_pack_is_updated_in_place(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $pack = MeetingPack::factory()->archived()->create();
+
+        $response = $this->actingAs($admin)->patch(route('admin.meeting-packs.update', $pack), $this->validInput(['price' => 12000]));
+
+        // アーカイブのパックは、新しいパックを作らずにそのまま更新する
+        $response->assertRedirect(route('admin.meeting-packs.show', $pack));
+        $response->assertSessionHas('success', '面談パックを更新しました。');
+        $this->assertSame(1, MeetingPack::count());
+        $this->assertSame(12000, $pack->refresh()->price);
+        $this->assertSame(MeetingPackStatus::Archived, $pack->status);
+    }
+
+    // ---------- 公開中のパックの編集（新しいパックを作り、変更前をアーカイブ） ----------
+
+    public function test_editing_published_pack_creates_new_published_pack_and_archives_old_one(): void
+    {
+        $creator = User::factory()->admin()->create();
+        $editor = User::factory()->admin()->create();
+        $old = MeetingPack::factory()->published()->create([
+            'name' => '5 回パック',
+            'price' => 15000,
+            'sort_order' => 20,
+            'created_by_user_id' => $creator->id,
+            'updated_by_user_id' => $creator->id,
+        ]);
+
+        $response = $this->actingAs($editor)->patch(route('admin.meeting-packs.update', $old), $this->validInput());
+
+        $new = MeetingPack::whereKeyNot($old->id)->sole();
+
+        // 新しいパックの詳細へ移動し、変更前をアーカイブしたことも伝える
+        $response->assertRedirect(route('admin.meeting-packs.show', $new));
+        $response->assertSessionHas('success', '面談パックを更新しました。変更前の面談パックはアーカイブしました。');
+
+        // 新しいパック：入力した内容で「公開中」。作成者・最終更新者は編集した管理者
+        $this->assertSame(MeetingPackStatus::Published, $new->status);
+        $this->assertSame('新しい SKU 名', $new->name);
+        $this->assertSame('新しい説明', $new->description);
+        $this->assertSame(5, $new->meeting_count);
+        $this->assertSame(14000, $new->price);
+        $this->assertSame('price_new', $new->stripe_price_id);
+        $this->assertSame(25, $new->sort_order);
+        $this->assertSame($editor->id, $new->created_by_user_id);
+        $this->assertSame($editor->id, $new->updated_by_user_id);
+
+        // 変更前のパック：内容は変えずに「アーカイブ」。最終更新者だけ編集した管理者に変わる
+        $old->refresh();
+        $this->assertSame(MeetingPackStatus::Archived, $old->status);
+        $this->assertSame('5 回パック', $old->name);
+        $this->assertSame(15000, $old->price);
+        $this->assertSame(20, $old->sort_order);
+        $this->assertSame($creator->id, $old->created_by_user_id);
+        $this->assertSame($editor->id, $old->updated_by_user_id);
+    }
+
+    public function test_new_pack_inherits_sort_order_when_left_empty(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $old = MeetingPack::factory()->published()->create(['sort_order' => 30]);
+
+        $this->actingAs($admin)->patch(route('admin.meeting-packs.update', $old), $this->validInput(['sort_order' => '']));
+
+        // 受講生の購入画面で並ぶ位置が変わらないように、変更前のパックの並び順を引き継ぐ
+        $this->assertSame(30, MeetingPack::whereKeyNot($old->id)->sole()->sort_order);
+    }
+
+    public function test_saving_published_pack_without_changes_does_not_create_new_pack(): void
+    {
+        $creator = User::factory()->admin()->create();
+        $editor = User::factory()->admin()->create();
+        $pack = MeetingPack::factory()->published()->create([
+            'name' => '5 回パック',
+            'description' => '説明',
+            'meeting_count' => 5,
+            'price' => 15000,
+            'stripe_price_id' => 'price_123',
+            'sort_order' => 20,
+            'created_by_user_id' => $creator->id,
+            'updated_by_user_id' => $creator->id,
+        ]);
+
+        // 編集画面の値をそのまま送る（数字はフォームから文字として届く。並び順は空欄）
+        $response = $this->actingAs($editor)->patch(route('admin.meeting-packs.update', $pack), [
+            'name' => '5 回パック',
+            'description' => '説明',
+            'meeting_count' => '5',
+            'price' => '15000',
+            'stripe_price_id' => 'price_123',
+            'sort_order' => '',
+        ]);
+
+        $response->assertRedirect(route('admin.meeting-packs.show', $pack));
+        $response->assertSessionHas('info', '変更がなかったため、面談パックは更新していません。');
+        $this->assertSame(1, MeetingPack::count());
+        $pack->refresh();
+        $this->assertSame(MeetingPackStatus::Published, $pack->status);
+        $this->assertSame($creator->id, $pack->updated_by_user_id);
     }
 
     public function test_only_updater_changes_and_creator_stays_the_same(): void

@@ -38,7 +38,7 @@ class MeetingPackPolicy
         return $auth->role === UserRole::Admin;
     }
 
-    /** 編集（画面・保存）：管理者のみ。公開中のパックも編集できる（価格改定のため） */
+    /** 編集（画面・保存）：管理者のみ。公開中のパックの編集は、新しいパックを作り変更前をアーカイブにする（UpdateAction で行う） */
     public function update(User $auth, MeetingPack $plan): bool
     {
         return $auth->role === UserRole::Admin;

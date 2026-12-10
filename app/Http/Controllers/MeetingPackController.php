@@ -78,14 +78,29 @@ class MeetingPackController extends Controller
         ]);
     }
 
-    /** 編集の保存。管理者かどうかと入力の確認は UpdateRequest で行い、保存後はそのパックの詳細へ移動する */
+    /**
+     * 編集の保存。管理者かどうかと入力の確認は UpdateRequest で行う。
+     * - 下書き・アーカイブのパック：そのパックの詳細へ移動する
+     * - 公開中のパック：新しく作ったパックの詳細へ移動し、変更前のパックをアーカイブしたことも伝える
+     * - 公開中のパックを何も変えずに保存したとき：そのパックの詳細へ戻り、更新していないことを info で伝える
+     */
     public function update(UpdateRequest $request, MeetingPack $plan, UpdateAction $action): RedirectResponse
     {
-        $action($plan, $request->user(), $request->validated());
+        $result = $action($plan, $request->user(), $request->validated());
+
+        if (! $result->changed) {
+            return redirect()
+                ->route('admin.meeting-packs.show', $result->plan)
+                ->with('info', '変更がなかったため、面談パックは更新していません。');
+        }
+
+        $message = $result->replaced
+            ? '面談パックを更新しました。変更前の面談パックはアーカイブしました。'
+            : '面談パックを更新しました。';
 
         return redirect()
-            ->route('admin.meeting-packs.show', $plan)
-            ->with('success', '面談パックを更新しました。');
+            ->route('admin.meeting-packs.show', $result->plan)
+            ->with('success', $message);
     }
 
     /** 削除。入力がないため、ここで管理者かどうかを確認する。公開中のときは Action が 409 にする。削除したパックの詳細はもうないため、一覧へ移動する */
