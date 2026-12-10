@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\MeetingPack\IndexRequest;
+use App\Http\Requests\MeetingPack\StoreRequest;
+use App\Http\Requests\MeetingPack\UpdateRequest;
 use App\Models\MeetingPack;
 use App\UseCases\MeetingPack\IndexAction;
 use App\UseCases\MeetingPack\ShowAction;
+use App\UseCases\MeetingPack\StoreAction;
+use App\UseCases\MeetingPack\UpdateAction;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 /**
@@ -31,6 +36,24 @@ class MeetingPackController extends Controller
         ]);
     }
 
+    /** 新規作成の画面。入力がないため FormRequest は使わず、ここで管理者かどうかを確認する */
+    public function create(): View
+    {
+        $this->authorize('create', MeetingPack::class);
+
+        return view('meeting-pack.management.create');
+    }
+
+    /** 新規作成の保存。管理者かどうかと入力の確認は StoreRequest で行い、作成後はそのパックの詳細へ移動する */
+    public function store(StoreRequest $request, StoreAction $action): RedirectResponse
+    {
+        $plan = $action($request->user(), $request->validated());
+
+        return redirect()
+            ->route('admin.meeting-packs.show', $plan)
+            ->with('success', '面談パックを作成しました。');
+    }
+
     /** 詳細。入力がないため FormRequest は使わず、ここで管理者かどうかを確認する */
     public function show(MeetingPack $plan, ShowAction $action): View
     {
@@ -39,5 +62,25 @@ class MeetingPackController extends Controller
         return view('meeting-pack.management.show', [
             'plan' => $action($plan),
         ]);
+    }
+
+    /** 編集の画面。入力がないため FormRequest は使わず、ここで管理者かどうかを確認する */
+    public function edit(MeetingPack $plan): View
+    {
+        $this->authorize('update', $plan);
+
+        return view('meeting-pack.management.edit', [
+            'plan' => $plan,
+        ]);
+    }
+
+    /** 編集の保存。管理者かどうかと入力の確認は UpdateRequest で行い、保存後はそのパックの詳細へ移動する */
+    public function update(UpdateRequest $request, MeetingPack $plan, UpdateAction $action): RedirectResponse
+    {
+        $action($plan, $request->user(), $request->validated());
+
+        return redirect()
+            ->route('admin.meeting-packs.show', $plan)
+            ->with('success', '面談パックを更新しました。');
     }
 }
