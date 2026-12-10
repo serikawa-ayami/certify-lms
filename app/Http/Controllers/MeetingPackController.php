@@ -9,6 +9,7 @@ use App\Http\Requests\MeetingPack\StoreRequest;
 use App\Http\Requests\MeetingPack\UpdateRequest;
 use App\Models\MeetingPack;
 use App\UseCases\MeetingPack\ArchiveAction;
+use App\UseCases\MeetingPack\DestroyAction;
 use App\UseCases\MeetingPack\IndexAction;
 use App\UseCases\MeetingPack\PublishAction;
 use App\UseCases\MeetingPack\ShowAction;
@@ -85,6 +86,18 @@ class MeetingPackController extends Controller
         return redirect()
             ->route('admin.meeting-packs.show', $plan)
             ->with('success', '面談パックを更新しました。');
+    }
+
+    /** 削除。入力がないため、ここで管理者かどうかを確認する。公開中のときは Action が 409 にする。削除したパックの詳細はもうないため、一覧へ移動する */
+    public function destroy(MeetingPack $plan, DestroyAction $action): RedirectResponse
+    {
+        $this->authorize('delete', $plan);
+
+        $action($plan);
+
+        return redirect()
+            ->route('admin.meeting-packs.index')
+            ->with('success', '面談パックを削除しました。');
     }
 
     /** 公開する（下書き → 公開中）。入力がないため、ここで管理者かどうかを確認する。状態が合わないときは Action が 409 にする */
