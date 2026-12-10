@@ -8,9 +8,12 @@ use App\Http\Requests\MeetingPack\IndexRequest;
 use App\Http\Requests\MeetingPack\StoreRequest;
 use App\Http\Requests\MeetingPack\UpdateRequest;
 use App\Models\MeetingPack;
+use App\UseCases\MeetingPack\ArchiveAction;
 use App\UseCases\MeetingPack\IndexAction;
+use App\UseCases\MeetingPack\PublishAction;
 use App\UseCases\MeetingPack\ShowAction;
 use App\UseCases\MeetingPack\StoreAction;
+use App\UseCases\MeetingPack\UnarchiveAction;
 use App\UseCases\MeetingPack\UpdateAction;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -82,5 +85,41 @@ class MeetingPackController extends Controller
         return redirect()
             ->route('admin.meeting-packs.show', $plan)
             ->with('success', '面談パックを更新しました。');
+    }
+
+    /** 公開する（下書き → 公開中）。入力がないため、ここで管理者かどうかを確認する。状態が合わないときは Action が 409 にする */
+    public function publish(MeetingPack $plan, PublishAction $action): RedirectResponse
+    {
+        $this->authorize('publish', $plan);
+
+        $action($plan, request()->user());
+
+        return redirect()
+            ->route('admin.meeting-packs.show', $plan)
+            ->with('success', '面談パックを公開しました。');
+    }
+
+    /** アーカイブ（公開中 → アーカイブ）。入力がないため、ここで管理者かどうかを確認する。状態が合わないときは Action が 409 にする */
+    public function archive(MeetingPack $plan, ArchiveAction $action): RedirectResponse
+    {
+        $this->authorize('archive', $plan);
+
+        $action($plan, request()->user());
+
+        return redirect()
+            ->route('admin.meeting-packs.show', $plan)
+            ->with('success', '面談パックをアーカイブしました。');
+    }
+
+    /** 下書きへ戻す（アーカイブ → 下書き）。入力がないため、ここで管理者かどうかを確認する。状態が合わないときは Action が 409 にする */
+    public function unarchive(MeetingPack $plan, UnarchiveAction $action): RedirectResponse
+    {
+        $this->authorize('unarchive', $plan);
+
+        $action($plan, request()->user());
+
+        return redirect()
+            ->route('admin.meeting-packs.show', $plan)
+            ->with('success', '面談パックを下書きに戻しました。');
     }
 }
