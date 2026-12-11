@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Http\Requests\Plan\IndexRequest;
+use App\Http\Requests\Plan\StoreRequest;
+use App\Http\Requests\Plan\UpdateRequest;
 use App\Models\Plan;
 use App\UseCases\Plan\IndexAction;
 use App\UseCases\Plan\ShowAction;
+use App\UseCases\Plan\StoreAction;
+use App\UseCases\Plan\UpdateAction;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
 /**
@@ -30,6 +35,24 @@ class PlanController extends Controller
         ]);
     }
 
+    /** 新規作成の画面。入力がないため FormRequest は使わず、ここで管理者かどうかを確認する */
+    public function create(): View
+    {
+        $this->authorize('create', Plan::class);
+
+        return view('plan.management.create');
+    }
+
+    /** 新規作成の保存。管理者かどうかと入力の確認は StoreRequest で行い、作成後はそのプランの詳細へ移動する */
+    public function store(StoreRequest $request, StoreAction $action): RedirectResponse
+    {
+        $plan = $action($request->user(), $request->validated());
+
+        return redirect()
+            ->route('admin.plans.show', $plan)
+            ->with('success', 'プランを作成しました。');
+    }
+
     /** 詳細。入力がないため FormRequest は使わず、ここで管理者かどうかを確認する */
     public function show(Plan $plan, ShowAction $action): View
     {
@@ -38,5 +61,40 @@ class PlanController extends Controller
         return view('plan.management.show', [
             'plan' => $action($plan),
         ]);
+    }
+
+    /** 編集の画面。入力がないため FormRequest は使わず、ここで管理者かどうかを確認する */
+    public function edit(Plan $plan): View
+    {
+        $this->authorize('update', $plan);
+
+        return view('plan.management.edit', [
+            'plan' => $plan,
+        ]);
+    }
+
+    /**
+     * 編集の保存（PUT）。管理者かどうかと入力の確認は UpdateRequest で行う。
+     * - 下書き・アーカイブのプラン：そのプランの詳細へ移動する
+     * - 公開中のプラン：新しく作ったプランの詳細へ移動し、変更前のプランをアーカイブしたことも伝える
+     * - 公開中のプランを何も変えずに保存したとき：そのプランの詳細へ戻り、更新していないことを info で伝える
+     */
+    public function update(UpdateRequest $request, Plan $plan, UpdateAction $action): RedirectResponse
+    {
+        $result = $action($plan, $request->user(), $request->validated());
+
+        if (! $result->changed) {
+            return redirect()
+                ->route('admin.plans.show', $result->plan)
+                ->with('info', '変更がなかったため、プランは更新していません。');
+        }
+
+        $message = $result->replaced
+            ? 'プランを更新しました。変更前のプランはアーカイブしました。'
+            : 'プランを更新しました。';
+
+        return redirect()
+            ->route('admin.plans.show', $result->plan)
+            ->with('success', $message);
     }
 }
