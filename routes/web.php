@@ -25,6 +25,7 @@ use App\Http\Controllers\MockExamQuestionController;
 use App\Http\Controllers\MockExamSessionController;
 use App\Http\Controllers\MockExamSessionMonitorController;
 use App\Http\Controllers\PartController;
+use App\Http\Controllers\PlanController;
 use App\Http\Controllers\QaReplyController;
 use App\Http\Controllers\QaThreadController;
 use App\Http\Controllers\QuestionCategoryController;
@@ -194,6 +195,22 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->group(function () {
         ->name('admin.enrollments.updateExamDate');
     Route::post('enrollments/{enrollment}/fail', [EnrollmentManagementController::class, 'fail'])
         ->name('admin.enrollments.fail');
+
+    // プラン管理(admin のみ)
+    // ・URL の {plan} は、Controller の引数 Plan $plan と名前を合わせる(名前が違うとプランを探せない)
+    // ・create は {plan} より上に書く(下にすると「create」がプランの id として扱われ 404 になる)
+    // ・画面がすべてのボタンで route() を使うため、10 本をまとめて登録する(Controller のメソッドはブロックごとに追加)
+    // ・編集の保存は PUT(画面 edit.blade.php が @method('PUT') で送るため)
+    Route::get('plans', [PlanController::class, 'index'])->name('admin.plans.index');
+    Route::get('plans/create', [PlanController::class, 'create'])->name('admin.plans.create');
+    Route::post('plans', [PlanController::class, 'store'])->name('admin.plans.store');
+    Route::get('plans/{plan}', [PlanController::class, 'show'])->name('admin.plans.show');
+    Route::get('plans/{plan}/edit', [PlanController::class, 'edit'])->name('admin.plans.edit');
+    Route::put('plans/{plan}', [PlanController::class, 'update'])->name('admin.plans.update');
+    Route::delete('plans/{plan}', [PlanController::class, 'destroy'])->name('admin.plans.destroy');
+    Route::post('plans/{plan}/publish', [PlanController::class, 'publish'])->name('admin.plans.publish');
+    Route::post('plans/{plan}/archive', [PlanController::class, 'archive'])->name('admin.plans.archive');
+    Route::post('plans/{plan}/unarchive', [PlanController::class, 'unarchive'])->name('admin.plans.unarchive');
 });
 
 // ============================================================
