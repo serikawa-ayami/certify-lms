@@ -9,6 +9,7 @@ use App\Http\Requests\Plan\StoreRequest;
 use App\Http\Requests\Plan\UpdateRequest;
 use App\Models\Plan;
 use App\UseCases\Plan\ArchiveAction;
+use App\UseCases\Plan\DestroyAction;
 use App\UseCases\Plan\IndexAction;
 use App\UseCases\Plan\PublishAction;
 use App\UseCases\Plan\ShowAction;
@@ -99,6 +100,18 @@ class PlanController extends Controller
         return redirect()
             ->route('admin.plans.show', $result->plan)
             ->with('success', $message);
+    }
+
+    /** 削除。入力がないため、ここで管理者かどうかを確認する。削除できないプランのときは Action が 409 にする。削除したプランの詳細はもうないため、一覧へ移動する */
+    public function destroy(Plan $plan, DestroyAction $action): RedirectResponse
+    {
+        $this->authorize('delete', $plan);
+
+        $action($plan);
+
+        return redirect()
+            ->route('admin.plans.index')
+            ->with('success', 'プランを削除しました。');
     }
 
     /** 公開する（下書き → 公開中）。入力がないため、ここで管理者かどうかを確認する。状態が合わないときは Action が 409 にする */
