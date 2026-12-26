@@ -20,9 +20,12 @@ use App\Models\Enrollment;
 use App\Models\Meeting;
 use App\Models\MeetingMemo;
 use App\Models\User;
+use App\Notifications\Meeting\MeetingCanceledNotification;
+use App\Notifications\Meeting\MeetingReservedNotification;
 use App\Services\CoachMeetingLoadService;
 use App\Services\MeetingAvailabilityService;
 use App\Services\MeetingQuotaService;
+use App\Services\UserNotificationService;
 use App\UseCases\MeetingQuota\ConsumeQuotaAction;
 use App\UseCases\MeetingQuota\RefundQuotaAction;
 use Carbon\Carbon;
@@ -159,6 +162,7 @@ class MeetingController extends Controller
     /**
      * 受講生の予約申請。残面談回数を確認し、空き枠から過去実績最少のコーチを自動割当して reserved で確定する。
      * 同時刻 race condition は (coach_id, scheduled_at) UNIQUE 違反として検知し 409 へ変換する。
+     * 予約が確定したら、受講生（予約した本人）と割り当てたコーチの両方に通知する（S-B-04）。
      */
     public function store(
         Enrollment $enrollment,
@@ -167,12 +171,13 @@ class MeetingController extends Controller
         CoachMeetingLoadService $coachLoadService,
         MeetingQuotaService $quotaService,
         ConsumeQuotaAction $consumeAction,
+        UserNotificationService $notifier,
     ): RedirectResponse {
         $scheduledAt = Carbon::parse($request->validated('scheduled_at'));
         $topic = $request->validated('topic');
         $student = $enrollment->user;
 
-        $meeting = DB::transaction(function () use ($enrollment, $student, $scheduledAt, $topic, $availabilityService, $coachLoadService, $quotaService, $consumeAction) {
+        $meeting = DB::transaction(function () use ($enrollment, $student, $scheduledAt, $topic, $availabilityService, $coachLoadService, $quotaService, $consumeAction, $notifier) {
             if ($quotaService->remaining($student) < 1) {
                 throw new InsufficientMeetingQuotaException;
             }
@@ -204,6 +209,10 @@ class MeetingController extends Controller
             $transaction = ($consumeAction)($student, $meeting->id);
             $meeting->update(['meeting_quota_transaction_id' => $transaction->id]);
 
+            // 面談は「予約できた」確認になるため、操作した本人（受講生）にも送る（actor を渡さない）。
+            // トランザクションの最後で呼ぶので、途中で失敗（面談回数不足・空きコーチなし・同時予約）したときは送られない
+            $notifier->send([$student, $coach], new MeetingReservedNotification($meeting));
+
             return $meeting->fresh();
         });
 
@@ -215,16 +224,18 @@ class MeetingController extends Controller
     /**
      * 当事者(受講生 or コーチ)による面談キャンセル。
      * reserved かつ開始前のみキャンセル可。消費済の面談回数 1 回分を返却する。
+     * キャンセルが確定したら、受講生とコーチの両方に通知する（キャンセルした本人にも送る。S-B-04）。
      */
     public function cancel(
         Meeting $meeting,
         RefundQuotaAction $refundAction,
+        UserNotificationService $notifier,
     ): RedirectResponse {
         $this->authorize('cancel', $meeting);
 
         $actor = auth()->user();
 
-        DB::transaction(function () use ($meeting, $actor, $refundAction) {
+        DB::transaction(function () use ($meeting, $actor, $refundAction, $notifier) {
             $locked = Meeting::query()->whereKey($meeting->id)->lockForUpdate()->first();
             if ($locked === null || $locked->status !== MeetingStatus::Reserved) {
                 throw MeetingStatusTransitionException::forCancel();
@@ -242,6 +253,9 @@ class MeetingController extends Controller
 
             // 予約時に消費した面談回数1回分を、面談の受講生に返却する
             ($refundAction)($locked->student, $locked->id);
+
+            // キャンセルした人（canceled_by_user_id）を記録したあとの面談を渡し、受け取る人ごとに文面を変える
+            $notifier->send([$locked->student, $locked->coach], new MeetingCanceledNotification($locked));
         });
 
         return redirect()
