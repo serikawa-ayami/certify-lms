@@ -22,21 +22,23 @@ class DisplayTest extends TestCase
 
     // ---------- 受講登録詳細 ----------
 
-    public function test_owner_sees_goals_in_display_order_with_add_form(): void
+    public function test_owner_sees_goals_in_display_order_with_action_buttons(): void
     {
         $student = User::factory()->student()->inProgress()->create();
         $enrollment = Enrollment::factory()->for($student)->learning()->create();
         EnrollmentGoal::factory()->for($enrollment)->achieved()->create(['title' => '達成済みの目標']);
         EnrollmentGoal::factory()->for($enrollment)->withoutTargetDate()->create(['title' => '期日なしの目標']);
-        EnrollmentGoal::factory()->for($enrollment)->create(['title' => '期日ありの目標']);
+        $goal = EnrollmentGoal::factory()->for($enrollment)->create(['title' => '期日ありの目標']);
 
         $this->actingAs($student)->get(route('enrollments.show', $enrollment))
             ->assertOk()
             ->assertSeeInOrder(['期日ありの目標', '期日なしの目標', '達成済みの目標'])
-            ->assertSee('目標を追加');
+            ->assertSee('目標を追加')
+            ->assertSee(route('enrollment-goals.edit', $goal))
+            ->assertSee('この目標を削除しますか？');
     }
 
-    public function test_assigned_coach_and_admin_see_goals_without_add_form(): void
+    public function test_assigned_coach_and_admin_see_goals_without_action_buttons(): void
     {
         $coach = User::factory()->coach()->inProgress()->create();
         $admin = User::factory()->admin()->inProgress()->create();
@@ -48,13 +50,15 @@ class DisplayTest extends TestCase
             'unassigned_at' => null,
         ]);
         $enrollment = Enrollment::factory()->for($certification)->learning()->create();
-        EnrollmentGoal::factory()->for($enrollment)->create(['title' => '受講生の目標']);
+        $goal = EnrollmentGoal::factory()->for($enrollment)->create(['title' => '受講生の目標']);
 
         foreach ([$coach, $admin] as $user) {
             $this->actingAs($user)->get(route('enrollments.show', $enrollment))
                 ->assertOk()
                 ->assertSee('受講生の目標')
-                ->assertDontSee('目標を追加');
+                ->assertDontSee('目標を追加')
+                ->assertDontSee(route('enrollment-goals.edit', $goal))
+                ->assertDontSee('この目標を削除しますか？');
         }
     }
 
@@ -69,17 +73,19 @@ class DisplayTest extends TestCase
         }
     }
 
-    public function test_graduated_student_sees_goals_without_add_form(): void
+    public function test_graduated_student_sees_goals_without_action_buttons(): void
     {
         $student = User::factory()->student()->graduated()->create();
         $enrollment = Enrollment::factory()->for($student)->passed()->create();
-        EnrollmentGoal::factory()->for($enrollment)->create(['title' => '卒業前に書いた目標']);
+        $goal = EnrollmentGoal::factory()->for($enrollment)->create(['title' => '卒業前に書いた目標']);
 
         // 卒業後も閲覧はできるが、操作はできない
         $this->actingAs($student)->get(route('enrollments.show', $enrollment))
             ->assertOk()
             ->assertSee('卒業前に書いた目標')
-            ->assertDontSee('目標を追加');
+            ->assertDontSee('目標を追加')
+            ->assertDontSee(route('enrollment-goals.edit', $goal))
+            ->assertDontSee('この目標を削除しますか？');
     }
 
     public function test_add_form_is_hidden_on_cancelled_enrollment(): void

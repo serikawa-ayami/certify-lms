@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Policies;
 
 use App\Models\Enrollment;
+use App\Models\EnrollmentGoal;
 use App\Models\User;
 use App\Policies\EnrollmentGoalPolicy;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -57,5 +58,37 @@ class EnrollmentGoalPolicyTest extends TestCase
         $enrollment->delete();
 
         $this->assertFalse((new EnrollmentGoalPolicy)->create($student, $enrollment));
+    }
+
+    public function test_only_owner_student_can_update_and_delete(): void
+    {
+        $student = User::factory()->student()->inProgress()->create();
+        $goal = EnrollmentGoal::factory()->for(Enrollment::factory()->for($student)->learning())->create();
+        $others = [
+            User::factory()->student()->inProgress()->create(),
+            User::factory()->coach()->inProgress()->create(),
+            User::factory()->admin()->inProgress()->create(),
+        ];
+
+        $policy = new EnrollmentGoalPolicy;
+        $this->assertTrue($policy->update($student, $goal));
+        $this->assertTrue($policy->delete($student, $goal));
+        foreach ($others as $other) {
+            $this->assertFalse($policy->update($other, $goal));
+            $this->assertFalse($policy->delete($other, $goal));
+        }
+    }
+
+    public function test_cannot_update_or_delete_goal_of_cancelled_enrollment(): void
+    {
+        $student = User::factory()->student()->inProgress()->create();
+        $enrollment = Enrollment::factory()->for($student)->learning()->create();
+        $goal = EnrollmentGoal::factory()->for($enrollment)->create();
+        $enrollment->delete();
+
+        // 解除した受講登録は、目標からたどると null になる。エラーにならず「許可しない」になる
+        $policy = new EnrollmentGoalPolicy;
+        $this->assertFalse($policy->update($student, $goal->fresh()));
+        $this->assertFalse($policy->delete($student, $goal->fresh()));
     }
 }

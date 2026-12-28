@@ -115,6 +115,12 @@ Route::middleware(['auth', 'role:student', 'active-learning'])->group(function (
     // 個人学習目標(一覧と追加フォームは受講登録詳細の中に表示する。操作は受講生本人のみ)
     Route::post('enrollments/{enrollment}/goals', [EnrollmentGoalController::class, 'store'])
         ->name('enrollments.goals.store');
+    Route::get('enrollment-goals/{goal}/edit', [EnrollmentGoalController::class, 'edit'])
+        ->name('enrollment-goals.edit');
+    Route::patch('enrollment-goals/{goal}', [EnrollmentGoalController::class, 'update'])
+        ->name('enrollment-goals.update');
+    Route::delete('enrollment-goals/{goal}', [EnrollmentGoalController::class, 'destroy'])
+        ->name('enrollment-goals.destroy');
 });
 
 // ============================================================

@@ -7,6 +7,7 @@ namespace App\Policies;
 use App\Enums\UserRole;
 use App\Enums\UserStatus;
 use App\Models\Enrollment;
+use App\Models\EnrollmentGoal;
 use App\Models\User;
 
 /**
@@ -27,15 +28,27 @@ class EnrollmentGoalPolicy
         return $this->canManageGoals($user, $enrollment);
     }
 
+    public function update(User $user, EnrollmentGoal $goal): bool
+    {
+        return $this->canManageGoals($user, $goal->enrollment);
+    }
+
+    public function delete(User $user, EnrollmentGoal $goal): bool
+    {
+        return $this->canManageGoals($user, $goal->enrollment);
+    }
+
     /**
      * この受講登録の目標を操作してよい人か。次の 4 つをすべて満たすときだけ許可する。
+     * 解除(論理削除)した受講登録は、目標からたどると null になるため、null のときも許可しない。
      *
      * 受講登録の状態(学習中 / 合格 / 学習中止)では制限しない。
      * 合格後の復習や、学習の再開を考えるときの目標も書けるようにするため(PM 確認済み)。
      */
-    private function canManageGoals(User $user, Enrollment $enrollment): bool
+    private function canManageGoals(User $user, ?Enrollment $enrollment): bool
     {
-        return $user->role === UserRole::Student
+        return $enrollment !== null
+            && $user->role === UserRole::Student
             // 卒業した受講生は閲覧だけできる。ルートの active-learning だけでは、
             // 受講登録詳細に押しても 403 になるボタンが残るため、ここでも確認する
             && $user->status === UserStatus::InProgress
