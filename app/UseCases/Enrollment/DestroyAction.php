@@ -35,17 +35,9 @@ final class DestroyAction
         DB::transaction(function () use ($enrollment) {
             $user = $enrollment->user;
 
-            DB::transaction(function () use ($enrollment) {
-                $user = $enrollment->user;
-
-                // 受講登録は論理削除で行が残るため、外部キーの cascadeOnDelete では目標が消えない。ここで明示的に削除する。
-                // 途中で失敗したときに目標だけ消えないよう、受講登録の削除と同じトランザクションの中で行う
-                $enrollment->goals()->delete();
-
-                $enrollment->delete();
-
-                $this->defaultEnrollmentService->resolveAfterStatusChange($user, $enrollment);
-            });
+            // 受講登録は論理削除で行が残るため、外部キーの cascadeOnDelete では目標が消えない。ここで明示的に削除する。
+            // 途中で失敗したときに目標だけ消えないよう、受講登録の削除と同じトランザクションの中で行う
+            $enrollment->goals()->delete();
 
             $enrollment->delete();
 
