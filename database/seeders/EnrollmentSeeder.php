@@ -12,6 +12,7 @@ use App\Enums\UserStatus;
 use App\Models\Certificate;
 use App\Models\Certification;
 use App\Models\Enrollment;
+use App\Models\EnrollmentGoal;
 use App\Models\EnrollmentStatusLog;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
@@ -24,12 +25,13 @@ use Illuminate\Support\Carbon;
  * **設計思想(Seeder 業界標準: 状態網羅 + 固定アカウント、派生・運用系)**:
  *
  * 1. **固定アカウント**(deterministic): 動作確認・スクショ撮影で安定して参照できる「決まったユーザー」の受講登録を生成する。
- *    - `student@certify-lms.test` を CertificationSeeder 投入の published 資格 4 件に learning で登録(ダッシュボードの合格可能性バンド safe / warning / danger / データ不足 を 1 画面で網羅するため)
+ *    - 1 件目に個人目標を 5 件(期日超過 / 期日が先 / 期日なし / 達成済み 2 件)、2 件目に未達成を 1 件追加(並び順・達成マーク・期日超過の表示の確認用)
  *    - 1 件目に達成済 / 未達成の個人目標を 2 件追加(目標 CRUD・達成マーク UI の即時確認用)
  *    - coach@(`coach1`) / coach2@ / admin@ が固定 student の Enrollment にメモを残す(他コーチ越境拒否シナリオ用)
  *
  * 2. **状態網羅 demo データ**(Factory + state + count): 一覧 / フィルタ / 状態遷移ボタン / 認可境界が各 status で動くことを実機確認する。
  *    - learning(基礎ターム)/ learning(実践ターム)/ passed / failed / learning(試験日未設定) の 5 パターンを demo student に循環配分
+ *- 個人目標を 1 人 1〜2 件散らす(コーチ / 管理者 / 他の受講生から見たときの認可の確認用)
  *    - passed Enrollment には Certificate(`certificates`)を INSERT し、PDF 実体も生成(修了済み → PDF DL の実機確認用)
  *    - 担当 coach が割り当てられている資格 Enrollment にはコーチメモを 1-2 件散らす(coach 動線の即時確認用)
  *
@@ -118,7 +120,7 @@ final class EnrollmentSeeder extends Seeder
     }
 
     /**
-     * 固定 student に published 資格 4 件を learning で登録し、1 件目に個人目標 + 各件にコーチメモを添える。
+     * 固定 student に published 資格 4 件を learning で登録し、1・2 件目に個人目標 + 各件にコーチメモを添える。
      *
      * 4 件にするのは、ダッシュボードの合格可能性バンド(safe / warning / danger / データ不足)を 1 画面で
      * 網羅させるため(各 Enrollment の模試スコアは MockExamSeeder が帯ごとに作り分ける)。
@@ -152,7 +154,57 @@ final class EnrollmentSeeder extends Seeder
                     'changed_reason' => '新規登録',
                 ],
             );
+            $this->seedFixedStudentGoals($enrollment, $index);
         }
+    }
+
+    /**
+     * 固定 student の個人学習目標を入れる(内容と件数は PM 確認済み)。
+     *
+     * 1 件目の受講登録は、画面で次のことを確認できる組み合わせにする。
+     * - 並び順: 未達成が先 → 期日が近い順 → 期日なしは最後(達成済み同士も同じ)
+     * - 期日を過ぎた未達成の目標は、ダッシュボードに「〇日超過」と出る。達成済みなら、期日を過ぎていても出ない
+     *
+     * 2 件目の受講登録は、ダッシュボードに複数の資格の目標が並ぶことを確認するために入れる。
+     */
+    private function seedFixedStudentGoals(Enrollment $enrollment, int $index): void
+    {
+        if ($index === 0) {
+            $this->seedGoal($enrollment, '苦手分野の演習問題を解き直す', createdDaysAgo: 15, targetDate: now()->subDays(3), description: '正答率が低かった分野を優先する');
+            $this->seedGoal($enrollment, '模試で合格点を取る', createdDaysAgo: 10, targetDate: now()->addDays(14));
+            $this->seedGoal($enrollment, '毎日30分、教材を読む', createdDaysAgo: 12, description: '通勤時間に読む');
+            $this->seedGoal($enrollment, '参考書を1周読み終える', createdDaysAgo: 28, targetDate: now()->subDays(20), achievedAt: now()->subDays(22), description: '分からないところに付箋を貼りながら進める');
+            $this->seedGoal($enrollment, '過去問を1年分解いてみる', createdDaysAgo: 8, achievedAt: now()->subDays(3));
+        }
+
+        if ($index === 1) {
+            $this->seedGoal($enrollment, '用語集を作る', createdDaysAgo: 5, targetDate: now()->addDays(30));
+        }
+    }
+
+    /**
+     * 個人学習目標を 1 件入れる。同じ受講登録に同じタイトルの目標があれば、2 件目は作らない。
+     *
+     * 日付は「今日から何日前・何日後」で決める。いつ初期データを入れても、同じ見え方になるようにするため。
+     */
+    private function seedGoal(
+        Enrollment $enrollment,
+        string $title,
+        int $createdDaysAgo,
+        ?Carbon $targetDate = null,
+        ?Carbon $achievedAt = null,
+        ?string $description = null,
+    ): void {
+        EnrollmentGoal::firstOrCreate(
+            ['enrollment_id' => $enrollment->id, 'title' => $title],
+            [
+                'description' => $description,
+                'target_date' => $targetDate?->toDateString(),
+                'achieved_at' => $achievedAt,
+                // 指定しないと「今」になり、「作るより前に達成した目標」ができてしまう
+                'created_at' => now()->subDays($createdDaysAgo),
+            ],
+        );
     }
 
     /**
@@ -201,6 +253,12 @@ final class EnrollmentSeeder extends Seeder
             ]);
 
             $this->seedStatusLogs($enrollment, $pattern['state'], $student);
+
+            // 全員に未達成を 1 件、奇数番目の人には達成済みも 1 件入れる(1 人 1〜2 件)
+            $this->seedGoal($enrollment, '間違えた問題をもう一度解き直す', createdDaysAgo: 7, targetDate: now()->addDays(10));
+            if ($i % 2 === 1) {
+                $this->seedGoal($enrollment, '教材の第1章を読み終える', createdDaysAgo: 14, targetDate: now()->subDays(5), achievedAt: now()->subDays(6));
+            }
 
             if ($pattern['state'] === 'passed') {
                 $this->issueCertificate($enrollment, $passedAt);
