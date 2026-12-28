@@ -38,6 +38,16 @@ class EnrollmentGoalPolicy
         return $this->canManageGoals($user, $goal->enrollment);
     }
 
+    public function markAchieved(User $user, EnrollmentGoal $goal): bool
+    {
+        return $this->canManageGoals($user, $goal->enrollment);
+    }
+
+    public function unmarkAchieved(User $user, EnrollmentGoal $goal): bool
+    {
+        return $this->canManageGoals($user, $goal->enrollment);
+    }
+
     /**
      * この受講登録の目標を操作してよい人か。次の 4 つをすべて満たすときだけ許可する。
      * 解除(論理削除)した受講登録は、目標からたどると null になるため、null のときも許可しない。

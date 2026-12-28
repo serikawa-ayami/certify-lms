@@ -121,6 +121,11 @@ Route::middleware(['auth', 'role:student', 'active-learning'])->group(function (
         ->name('enrollment-goals.update');
     Route::delete('enrollment-goals/{goal}', [EnrollmentGoalController::class, 'destroy'])
         ->name('enrollment-goals.destroy');
+    // 達成 / 達成解除は同じ URL を使い、POST(達成にする)と DELETE(未達成に戻す)で分ける
+    Route::post('enrollment-goals/{goal}/achieve', [EnrollmentGoalController::class, 'markAchieved'])
+        ->name('enrollment-goals.markAchieved');
+    Route::delete('enrollment-goals/{goal}/achieve', [EnrollmentGoalController::class, 'unmarkAchieved'])
+        ->name('enrollment-goals.unmarkAchieved');
 });
 
 // ============================================================

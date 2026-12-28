@@ -9,7 +9,9 @@ use App\Http\Requests\EnrollmentGoal\UpdateRequest;
 use App\Models\Enrollment;
 use App\Models\EnrollmentGoal;
 use App\UseCases\EnrollmentGoal\DestroyAction;
+use App\UseCases\EnrollmentGoal\MarkAchievedAction;
 use App\UseCases\EnrollmentGoal\StoreAction;
+use App\UseCases\EnrollmentGoal\UnmarkAchievedAction;
 use App\UseCases\EnrollmentGoal\UpdateAction;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
@@ -57,5 +59,33 @@ class EnrollmentGoalController extends Controller
         return redirect()
             ->route('enrollments.show', $goal->enrollment_id)
             ->with('success', '目標を削除しました。');
+    }
+
+    /**
+     * 目標を「達成済み」にする。入力項目がないため FormRequest は使わず、ここで受講生本人かを確認する。
+     */
+    public function markAchieved(EnrollmentGoal $goal, MarkAchievedAction $action): RedirectResponse
+    {
+        $this->authorize('markAchieved', $goal);
+
+        $action($goal);
+
+        return redirect()
+            ->route('enrollments.show', $goal->enrollment_id)
+            ->with('success', '目標を達成にしました。');
+    }
+
+    /**
+     * 目標を「未達成」に戻す。入力項目がないため FormRequest は使わず、ここで受講生本人かを確認する。
+     */
+    public function unmarkAchieved(EnrollmentGoal $goal, UnmarkAchievedAction $action): RedirectResponse
+    {
+        $this->authorize('unmarkAchieved', $goal);
+
+        $action($goal);
+
+        return redirect()
+            ->route('enrollments.show', $goal->enrollment_id)
+            ->with('success', '目標を未達成に戻しました。');
     }
 }

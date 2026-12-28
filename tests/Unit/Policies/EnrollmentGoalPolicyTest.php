@@ -18,6 +18,9 @@ class EnrollmentGoalPolicyTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** 目標 1 件に対する操作(編集 / 削除 / 達成 / 達成解除)。認可の条件はすべて同じ */
+    private const GOAL_ABILITIES = ['update', 'delete', 'markAchieved', 'unmarkAchieved'];
+
     public function test_owner_student_can_create_regardless_of_enrollment_status(): void
     {
         $student = User::factory()->student()->inProgress()->create();
@@ -60,7 +63,7 @@ class EnrollmentGoalPolicyTest extends TestCase
         $this->assertFalse((new EnrollmentGoalPolicy)->create($student, $enrollment));
     }
 
-    public function test_only_owner_student_can_update_and_delete(): void
+    public function test_only_owner_student_can_operate_goal(): void
     {
         $student = User::factory()->student()->inProgress()->create();
         $goal = EnrollmentGoal::factory()->for(Enrollment::factory()->for($student)->learning())->create();
@@ -71,15 +74,15 @@ class EnrollmentGoalPolicyTest extends TestCase
         ];
 
         $policy = new EnrollmentGoalPolicy;
-        $this->assertTrue($policy->update($student, $goal));
-        $this->assertTrue($policy->delete($student, $goal));
-        foreach ($others as $other) {
-            $this->assertFalse($policy->update($other, $goal));
-            $this->assertFalse($policy->delete($other, $goal));
+        foreach (self::GOAL_ABILITIES as $ability) {
+            $this->assertTrue($policy->{$ability}($student, $goal), "本人は {$ability} できるはず");
+            foreach ($others as $other) {
+                $this->assertFalse($policy->{$ability}($other, $goal), "本人以外は {$ability} できないはず");
+            }
         }
     }
 
-    public function test_cannot_update_or_delete_goal_of_cancelled_enrollment(): void
+    public function test_cannot_operate_goal_of_cancelled_enrollment(): void
     {
         $student = User::factory()->student()->inProgress()->create();
         $enrollment = Enrollment::factory()->for($student)->learning()->create();
@@ -88,7 +91,8 @@ class EnrollmentGoalPolicyTest extends TestCase
 
         // 解除した受講登録は、目標からたどると null になる。エラーにならず「許可しない」になる
         $policy = new EnrollmentGoalPolicy;
-        $this->assertFalse($policy->update($student, $goal->fresh()));
-        $this->assertFalse($policy->delete($student, $goal->fresh()));
+        foreach (self::GOAL_ABILITIES as $ability) {
+            $this->assertFalse($policy->{$ability}($student, $goal->fresh()), "解除後は {$ability} できないはず");
+        }
     }
 }
