@@ -136,6 +136,16 @@ class Enrollment extends Model
     }
 
     /**
+     * 受講生が立てた個人学習目標。
+     *
+     * @return HasMany<EnrollmentGoal, $this>
+     */
+    public function goals(): HasMany
+    {
+        return $this->hasMany(EnrollmentGoal::class);
+    }
+
+    /**
      * @return HasOne<LearningHourTarget, $this>
      */
     public function learningHourTarget(): HasOne
